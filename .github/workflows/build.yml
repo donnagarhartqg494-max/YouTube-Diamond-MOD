@@ -1,0 +1,67 @@
+name: YouTube Diamond MOD builds
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Build release APK
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: YouTube-Diamond-MOD-Android-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  ios_unsigned:
+    name: Build iOS (unsigned preview)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Build iOS without code signing
+        run: flutter build ios --release --no-codesign
+      - name: Package unsigned app for inspection
+        shell: bash
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
+          /usr/bin/zip -r YouTube-Diamond-MOD-iOS-UNSIGNED.ipa Payload
+      - name: Upload unsigned iOS package
+        uses: actions/upload-artifact@v4
+        with:
+          name: YouTube-Diamond-MOD-iOS-UNSIGNED
+          path: YouTube-Diamond-MOD-iOS-UNSIGNED.ipa
+          if-no-files-found: error
+          retention-days: 14
