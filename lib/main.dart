@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 Future<void> main() async {
@@ -194,23 +196,123 @@ Widget _card(Color accent, IconData icon, String title, String subtitle) => Cont
   ]),
 );
 
-class SearchTab extends StatelessWidget {
+class SearchTab extends StatefulWidget {
   final Color accent;
   final void Function(String) play;
   const SearchTab({super.key, required this.accent, required this.play});
   @override
-  Widget build(BuildContext context) {
-    final input = TextEditingController();
-    return Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Поиск видео', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 14),
-      TextField(controller: input, decoration: InputDecoration(hintText: 'Ссылка или ID видео', filled: true, fillColor: panel,
-        prefixIcon: Icon(Icons.search, color: accent), suffixIcon: IconButton(icon: Icon(Icons.arrow_forward, color: accent), onPressed: () => play(input.text)),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)), onSubmitted: play),
-      const SizedBox(height: 12),
-      const Text('Поиск по всему каталогу YouTube и авторизация Google пока не подключены.', style: TextStyle(color: muted, fontSize: 12)),
-    ]));
+  State<SearchTab> createState() => _SearchTabState();
+}
+
+class _SearchTabState extends State<SearchTab> {
+  final query = TextEditingController();
+  List<Map<String, dynamic>> results = [];
+  bool loading = false;
+  String? error;
+
+  Future<void> search() async {
+    final q = query.text.trim();
+    if (q.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    final key = prefs.getString('youtubeApiKey') ?? '';
+    if (key.isEmpty) {
+      setState(() => error = 'Сначала добавь API-ключ в настройках поиска ниже.');
+      return;
+    }
+    setState(() { loading = true; error = null; results = []; });
+    try {
+      final uri = Uri.https('www.googleapis.com', '/youtube/v3/search', {
+        'part': 'snippet', 'type': 'video', 'maxResults': '20', 'q': q, 'key': key,
+      });
+      final response = await http.get(uri);
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode != 200) {
+        final message = data['error']?['message']?.toString() ?? 'HTTP ${response.statusCode}';
+        throw Exception(message);
+      }
+      final items = (data['items'] as List? ?? []);
+      setState(() => results = items.map((e) => e as Map<String, dynamic>).toList());
+    } catch (e) {
+      setState(() => error = 'Не удалось выполнить поиск: $e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
   }
+
+  Future<void> saveKey(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('youtubeApiKey', value.trim());
+    if (mounted) setState(() => error = 'API-ключ сохранён на этом устройстве.');
+  }
+
+  @override
+  void dispose() { query.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
+    const Text('Поиск YouTube', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+    const SizedBox(height: 12),
+    TextField(controller: query, textInputAction: TextInputAction.search,
+      decoration: InputDecoration(hintText: 'Что будем смотреть?', filled: true, fillColor: panel,
+        prefixIcon: Icon(Icons.search, color: widget.accent),
+        suffixIcon: IconButton(icon: Icon(Icons.arrow_forward, color: widget.accent), onPressed: search),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
+      onSubmitted: (_) => search()),
+    const SizedBox(height: 8),
+    ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      title: const Text('Настроить YouTube API key', style: TextStyle(fontSize: 13)),
+      children: [
+        _ApiKeyField(accent: widget.accent, onSave: saveKey),
+        const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('Создай ключ в Google Cloud Console и включи YouTube Data API v3. Ограничь ключ этим API и Android-приложением. Ключ в клиентском приложении можно извлечь, поэтому для публичного релиза безопаснее использовать собственный сервер-прокси.', style: TextStyle(color: muted, fontSize: 11, height: 1.4))),
+      ],
+    ),
+    if (loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+    if (error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(error!, style: TextStyle(color: widget.accent, fontSize: 12))),
+    ...results.map((item) {
+      final snippet = item['snippet'] as Map<String, dynamic>? ?? {};
+      final id = (item['id'] as Map<String, dynamic>?)?['videoId']?.toString() ?? '';
+      final title = snippet['title']?.toString() ?? 'Видео';
+      final channel = snippet['channelTitle']?.toString() ?? '';
+      final thumb = (snippet['thumbnails'] as Map<String, dynamic>?)?['high']?['url']?.toString()
+        ?? (snippet['thumbnails'] as Map<String, dynamic>?)?['medium']?['url']?.toString();
+      return Card(color: panel, margin: const EdgeInsets.only(bottom: 12), clipBehavior: Clip.antiAlias,
+        child: InkWell(onTap: () => widget.play(id), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (thumb != null) Image.network(thumb, width: double.infinity, height: 190, fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => Container(height: 150, color: Colors.black, child: const Icon(Icons.play_circle_outline))),
+          Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4), Text(channel, style: const TextStyle(color: muted, fontSize: 12)),
+          ])),
+        ])),
+      );
+    }),
+  ]);
+}
+
+class _ApiKeyField extends StatefulWidget {
+  final Color accent;
+  final ValueChanged<String> onSave;
+  const _ApiKeyField({required this.accent, required this.onSave});
+  @override
+  State<_ApiKeyField> createState() => _ApiKeyFieldState();
+}
+
+class _ApiKeyFieldState extends State<_ApiKeyField> {
+  final controller = TextEditingController();
+  bool obscure = true;
+  @override
+  void dispose() { controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 10), child: Row(children: [
+    Expanded(child: TextField(controller: controller, obscureText: obscure, decoration: InputDecoration(
+      hintText: 'AIza...', filled: true, fillColor: panel,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      suffixIcon: IconButton(icon: Icon(obscure ? Icons.visibility : Icons.visibility_off), onPressed: () => setState(() => obscure = !obscure)),
+    ))),
+    const SizedBox(width: 8),
+    IconButton(onPressed: () => widget.onSave(controller.text), icon: Icon(Icons.save, color: widget.accent)),
+  ]));
 }
 
 class ShortsTab extends StatelessWidget {
