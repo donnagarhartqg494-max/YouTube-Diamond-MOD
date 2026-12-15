@@ -98,6 +98,7 @@ class _MainShellState extends State<MainShell> {
     super.initState();
     web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setUserAgent('Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36')
       ..setBackgroundColor(const Color(0xFF0F0F0F))
       ..setNavigationDelegate(NavigationDelegate(
         onWebResourceError: (error) {
@@ -108,11 +109,11 @@ class _MainShellState extends State<MainShell> {
           }
         },
       ))
-      ..loadRequest(Uri.parse('https://m.youtube.com/'));
+      ..loadRequest(Uri.parse('https://www.youtube.com/'));
   }
 
   Future<void> openInBrowser() async {
-    final uri = Uri.parse('https://m.youtube.com/');
+    final uri = Uri.parse('https://www.youtube.com/');
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Не удалось открыть браузер.')),
