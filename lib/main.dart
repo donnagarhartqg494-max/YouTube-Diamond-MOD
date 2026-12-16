@@ -106,7 +106,7 @@ class _MainShellState extends State<MainShell> {
   int progress = 0;
   bool loading = true;
   String? pageError;
-  late final WebViewController web;
+  late WebViewController web;
   static const mobileUrl = 'https://m.youtube.com/';
 
   @override
