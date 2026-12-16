@@ -141,8 +141,12 @@ class _MainShellState extends State<MainShell> {
           }
         },
         onHttpError: (error) {
-          if (mounted && error.response.statusCode >= 400) {
-            setState(() { loading = false; pageError = 'YouTube вернул ошибку HTTP ${error.response.statusCode}.'; });
+          final response = error.response;
+          if (mounted && response != null && response.statusCode >= 400) {
+            setState(() {
+              loading = false;
+              pageError = 'YouTube вернул ошибку HTTP ${response.statusCode}.';
+            });
           }
         },
       ));
