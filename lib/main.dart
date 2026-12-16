@@ -24,7 +24,7 @@ class _DiamondAppState extends State<DiamondApp> {
   int accentIndex = 0;
   ThemeMode themeMode = ThemeMode.dark;
   bool desktopMode = false;
-  bool useBrowser = false;
+  bool useBrowser = true;
   bool confirmBrowser = false;
 
   @override
@@ -41,7 +41,7 @@ class _DiamondAppState extends State<DiamondApp> {
       final mode = p.getString('themeMode') ?? 'dark';
       themeMode = mode == 'light' ? ThemeMode.light : mode == 'system' ? ThemeMode.system : ThemeMode.dark;
       desktopMode = p.getBool('desktopMode') ?? false;
-      useBrowser = p.getBool('useBrowser') ?? false;
+      useBrowser = p.getBool('useBrowser') ?? true;
       confirmBrowser = p.getBool('confirmBrowser') ?? false;
     });
   }
@@ -113,9 +113,7 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     _createWebView();
-    if (widget.useBrowser) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _openBrowser());
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openBrowser());
   }
 
   @override
