@@ -1,0 +1,42 @@
+name: Build YouTube Diamond MOD
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-diamond.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Diamond project
+        uses: actions/checkout@v4
+
+      - name: Checkout PipePipe source
+        run: |
+          git clone --recurse-submodules --depth 1 https://github.com/InfinityLoop1308/PipePipe.git upstream
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Build Android APK
+        working-directory: upstream/PipePipeClient
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace -DskipFormatKtlint
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: YouTube-Diamond-MOD-debug
+          path: upstream/PipePipeClient/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
